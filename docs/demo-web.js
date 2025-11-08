@@ -23,16 +23,19 @@
 
 // This shows a more complex loading, so you can mute things, but you can also use .wave() (see demo-node.js)
 
-import OPL from '@malvineous/opl'
+import createOpl from '@malvineous/opl'
 
 const AudioContext = window.AudioContext || window.webkitAudioContext;
 let audioCtx;
 let mute = [], muteperc = 0;
 
 // download imf file
-const imf = new Uint8Array(await fetch('demo.imf').then(r => r.arrayBuffer()));
+const imf = new Uint8Array(await fetch(
+  'demo.imf'
+  // 'dansgm.op2' // nope
+).then(r => r.arrayBuffer()));
 
-function setup() {
+async function setup() {
 	audioCtx = new AudioContext();
 	let source = audioCtx.createBufferSource();
 	let scriptNode = audioCtx.createScriptProcessor(8192, 2, 2);
@@ -51,8 +54,22 @@ function setup() {
 	const samplesPerTick = Math.round(audioCtx.sampleRate / 560);
 
 	console.log('Init WASM');
-	OPL.create(audioCtx.sampleRate).then(opl => {
-		console.log('WASM init done');
+  const { OPL } = await createOpl()
+  // opl = new OPL(sampleRate, channelCount, MAX_BUFFER)
+  const channelCount = 2
+
+// 16-bit samples take up two bytes each.
+const SIZEOF_INT16 = 2;
+
+// Maximum buffer size is 512 samples (the max the synth can produce) multiplied
+// by the number of bytes needed to store each sample.
+const MAX_BUFFER = 512 * 2 * SIZEOF_INT16;
+
+  const opl = new OPL(audioCtx.sampleRate, channelCount, MAX_BUFFER)
+  console.log('OPL', opl)
+	// opl/*.create*/(audioCtx.sampleRate).then(opl => {
+  const oplBuffer = opl.getBuffer()
+    console.log('WASM init done');
 
 		let p = 0;
 		let lenGen = 0;
@@ -73,9 +90,12 @@ function setup() {
 						return;
 					}
 					let lenNow = Math.max(2, Math.min(512, lenGen, lenFill - posFill));
-					const samples = opl.generate(lenNow, Int16Array);
-					//const samples = new Int16Array(s);
-					for (let i = 0; i < lenNow; i++) {
+
+          opl.generate(lenNow);
+          // const samples = opl.generate(lenNow, Int16Array);
+					const samples = new Int16Array(oplBuffer);
+
+          for (let i = 0; i < lenNow; i++) {
 						c0[posFill] = samples[i * 2 + 0] / 32768.0;
 						c1[posFill] = samples[i * 2 + 1] / 32768.0;
 						posFill++;
@@ -117,7 +137,7 @@ function setup() {
 		source.connect(scriptNode);
 		source.start();
 		console.log('Ready');
-	});
+	// });
 }
 
 document.getElementById('play').onclick = () => {
